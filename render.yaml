@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: fb-page-mcp
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: MCP_AUTH_TOKEN
+        generateValue: true
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: fb-temp-media
+      - key: FB_APP_ID
+        sync: false
+      - key: FB_APP_SECRET
+        sync: false
+      - key: FB_USER_TOKEN
+        sync: false
+      - key: FB_TIMEZONE
+        value: Europe/Paris

@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Upload Média Temporaire — Facebook MCP</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --ok: #10b981;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: grid;
+      place-items: center;
+      padding: 1.5rem;
+    }
+    .card {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 1.75rem;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+    }
+    h1 { margin: 0 0 0.4rem; font-size: 1.25rem; }
+    p.sub { margin: 0 0 1.25rem; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.4rem; }
+    input[type="password"] {
+      width: 100%;
+      padding: 0.65rem 0.8rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      margin-bottom: 1rem;
+      font-size: 0.95rem;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 2rem 1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      margin-bottom: 1rem;
+    }
+    .dropzone.drag { border-color: var(--accent); background: rgba(59,130,246,0.08); }
+    .dropzone input { display: none; }
+    .btn {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: white;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .btn:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary {
+      background: transparent;
+      border: 1px solid var(--border);
+      margin-top: 0.5rem;
+    }
+    .btn-danger {
+      background: rgba(239,68,68,0.15);
+      border: 1px solid rgba(239,68,68,0.4);
+      color: #fca5a5;
+      margin-top: 0.5rem;
+    }
+    .status { margin-top: 1rem; font-size: 0.9rem; line-height: 1.4; }
+    .status.ok { color: var(--ok); }
+    .status.err { color: var(--err); }
+    .result {
+      display: none;
+      margin-top: 1rem;
+      padding: 1rem;
+      border-radius: 10px;
+      background: #0f172a;
+      border: 1px solid var(--border);
+    }
+    .url-box {
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+      color: #93c5fd;
+      margin-bottom: 0.75rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Upload média temporaire</h1>
+    <p class="sub">Déposez une photo ou vidéo pour obtenir un lien public Supabase à coller dans Claude. Les photos sont supprimées automatiquement après publication.</p>
+
+    <label for="token">Clé d'accès (MCP_AUTH_TOKEN)</label>
+    <input id="token" type="password" placeholder="Votre MCP_AUTH_TOKEN (mémorisé sur cet appareil)" />
+
+    <div id="dropzone" class="dropzone">
+      <input id="fileInput" type="file" accept="image/*,video/*" />
+      <div id="fileLabel">Cliquez ou glissez une image / vidéo ici</div>
+    </div>
+
+    <button id="uploadBtn" class="btn" disabled>Envoyer sur Supabase</button>
+
+    <div id="status" class="status"></div>
+
+    <div id="result" class="result">
+      <div id="urlBox" class="url-box"></div>
+      <button id="copyBtn" class="btn">Copier le lien pour Claude</button>
+      <button id="deleteBtn" class="btn btn-danger">Supprimer ce fichier de Supabase</button>
+    </div>
+  </div>
+
+  <script>
+    const tokenEl = document.getElementById("token");
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("fileInput");
+    const fileLabel = document.getElementById("fileLabel");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const statusEl = document.getElementById("status");
+    const resultEl = document.getElementById("result");
+    const urlBox = document.getElementById("urlBox");
+    const copyBtn = document.getElementById("copyBtn");
+    const deleteBtn = document.getElementById("deleteBtn");
+
+    tokenEl.value = localStorage.getItem("mcp_auth_token") || "";
+    tokenEl.addEventListener("input", () => {
+      localStorage.setItem("mcp_auth_token", tokenEl.value.trim());
+    });
+
+    let selectedFile = null;
+    let lastUploadedPath = null;
+
+    function setFile(file) {
+      selectedFile = file || null;
+      if (selectedFile) {
+        const mb = (selectedFile.size / (1024 * 1024)).toFixed(2);
+        fileLabel.textContent = `${selectedFile.name} (${mb} Mo)`;
+        uploadBtn.disabled = false;
+      } else {
+        fileLabel.textContent = "Cliquez ou glissez une image / vidéo ici";
+        uploadBtn.disabled = true;
+      }
+    }
+
+    dropzone.addEventListener("click", () => fileInput.click());
+    fileInput.addEventListener("change", () => setFile(fileInput.files[0]));
+    dropzone.addEventListener("dragover", (e) => { e.preventDefault(); dropzone.classList.add("drag"); });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag"));
+    dropzone.addEventListener("drop", (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("drag");
+      if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+    });
+
+    uploadBtn.addEventListener("click", async () => {
+      const token = tokenEl.value.trim();
+      if (!token) {
+        statusEl.className = "status err";
+        statusEl.textContent = "Entrez votre MCP_AUTH_TOKEN d'abord.";
+        return;
+      }
+      if (!selectedFile) return;
+
+      uploadBtn.disabled = true;
+      resultEl.style.display = "none";
+      statusEl.className = "status";
+      statusEl.textContent = "Envoi en cours vers Supabase Storage...";
+
+      try {
+        const res = await fetch("/api/upload", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": selectedFile.type || "application/octet-stream",
+            "X-File-Name": encodeURIComponent(selectedFile.name),
+          },
+          body: selectedFile,
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Erreur HTTP ${res.status}`);
+
+        lastUploadedPath = data.path;
+        urlBox.textContent = data.url;
+        resultEl.style.display = "block";
+        statusEl.className = "status ok";
+        statusEl.textContent = "Fichier prêt ! Copiez ce lien dans Claude.";
+      } catch (err) {
+        statusEl.className = "status err";
+        statusEl.textContent = err.message;
+      } finally {
+        uploadBtn.disabled = false;
+      }
+    });
+
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(urlBox.textContent);
+      copyBtn.textContent = "Lien copié !";
+      setTimeout(() => { copyBtn.textContent = "Copier le lien pour Claude"; }, 2000);
+    });
+
+    deleteBtn.addEventListener("click", async () => {
+      if (!lastUploadedPath) return;
+      const token = tokenEl.value.trim();
+      deleteBtn.disabled = true;
+      try {
+        const res = await fetch("/api/delete", {
+          method: "POST",
+          headers: {
+            "Authorization": `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ path: lastUploadedPath }),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || `Erreur HTTP ${res.status}`);
+        resultEl.style.display = "none";
+        lastUploadedPath = null;
+        statusEl.className = "status ok";
+        statusEl.textContent = "Fichier supprimé de Supabase.";
+      } catch (err) {
+        statusEl.className = "status err";
+        statusEl.textContent = err.message;
+      } finally {
+        deleteBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
