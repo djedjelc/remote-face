@@ -33,7 +33,15 @@ Serveur MCP HTTP (`StreamableHTTP`) autonome avec :
 
 ---
 
-## 3. Connecter à Claude Desktop
+## 3. Connecter à Claude (Web, Mobile et Desktop)
+
+### Option A — Claude Web & Mobile (téléphone)
+Dans **Claude → Paramètres → Connecteurs → Ajouter un connecteur personnalisé**, collez simplement l'URL secrète :
+```text
+https://VOTRE-APP.onrender.com/mcp/VOTRE_MCP_AUTH_TOKEN
+```
+
+### Option B — Claude Desktop (via `mcp-remote` avec header Bearer)
 
 Dans `claude_desktop_config.json` (via `mcp-remote`, déjà compatible avec le header Bearer) :
 

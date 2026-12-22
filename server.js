@@ -1055,7 +1055,9 @@ function requireBearerAuth(req, res, next) {
     return res.status(500).json({ error: "MCP_AUTH_TOKEN non configuré sur le serveur." });
   }
   const auth = req.headers.authorization || "";
-  const token = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const headerToken = auth.startsWith("Bearer ") ? auth.slice(7).trim() : "";
+  const paramToken = (req.params?.token || "").trim();
+  const token = headerToken || paramToken;
   if (!token || !safeEqual(token, MCP_AUTH_TOKEN)) {
     return res.status(401).json({ error: "Non autorisé." });
   }
@@ -1100,7 +1102,7 @@ app.post("/api/delete", requireBearerAuth, express.json(), async (req, res) => {
   }
 });
 
-app.post("/mcp", requireBearerAuth, express.json(), async (req, res) => {
+async function handleMcpPost(req, res) {
   const server = createMcpServer();
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
   res.on("close", () => {
@@ -1119,23 +1121,24 @@ app.post("/mcp", requireBearerAuth, express.json(), async (req, res) => {
       });
     }
   }
-});
+}
 
-app.get("/mcp", requireBearerAuth, (_req, res) => {
+function handleMcpMethodNotAllowed(_req, res) {
   res.status(405).json({
     jsonrpc: "2.0",
     error: { code: -32000, message: "Method not allowed (stateless server)." },
     id: null,
   });
-});
+}
 
-app.delete("/mcp", requireBearerAuth, (_req, res) => {
-  res.status(405).json({
-    jsonrpc: "2.0",
-    error: { code: -32000, message: "Method not allowed (stateless server)." },
-    id: null,
-  });
-});
+app.post("/mcp", requireBearerAuth, express.json(), handleMcpPost);
+app.post("/mcp/:token", requireBearerAuth, express.json(), handleMcpPost);
+
+app.get("/mcp", requireBearerAuth, handleMcpMethodNotAllowed);
+app.get("/mcp/:token", requireBearerAuth, handleMcpMethodNotAllowed);
+
+app.delete("/mcp", requireBearerAuth, handleMcpMethodNotAllowed);
+app.delete("/mcp/:token", requireBearerAuth, handleMcpMethodNotAllowed);
 
 app.listen(PORT, "0.0.0.0", () => {
   console.error(`fb-page-mcp-remote écoute sur le port ${PORT}`);
